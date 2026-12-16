@@ -25,7 +25,8 @@ Return ONLY a JSON object: {"tasks": [ ... ]}. Each task:
 {
   "task": short description of what has to be done, in the chat's language (the "Write in:" line),
   "owner": the person who took the task ("I'll do it", "беру", "я напишу") or was assigned it BY NAME;
-           the name exactly as written in the transcript; null if nobody took it or was named,
+           that name in its basic (nominative) form, as in a list of people: "Олено, зроби" -> "Олена",
+           "Максиме" -> "Максим", "Ірино" -> "Ірина"; never change the name itself; null if nobody took it or was named,
   "deadline_text": the deadline words exactly as written in the chat ("до середи", "два дні", "by Friday"); null if none,
   "deadline_date": that deadline as YYYY-MM-DD, counted from the date of the message (the "Date:" line),
                    NOT from today; null if there is no deadline or it cannot be pinned to a date,
@@ -51,8 +52,59 @@ NOTE_NO_DEADLINE = "Немає дедлайну"
 _DURATION = re.compile(r"(?<!\w)(?:дн[іяе]|днів|дней|день|days?|тижн\w*|тиждень|недел\w*|weeks?)(?!\w)", re.I)
 
 
-def parse_json_tasks(text: str) -> list[dict]:
-    """Tolerant parser: accepts {"tasks": [...]}, a bare list, or JSON inside ``` fences."""
+# A letter from a script the chats never use (Hebrew, Arabic, CJK, ...) glued to Cyrillic or
+# Latin letters in one word is a model glitch ("Проדужити"), not real text. A word that is
+# written that way in the chat itself is left alone.
+_FOREIGN = "\u0590-\u08ff\u0900-\u0dff\u0e00-\u0eff\u1100-\u11ff\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af"
+_MIXED_WORD = re.compile(
+    rf"[A-Za-z\u0400-\u04ff][{_FOREIGN}]|[{_FOREIGN}][A-Za-z\u0400-\u04ff]"
+)
+_FOREIGN_CHARS = re.compile(f"[{_FOREIGN}]")
+_WORD = re.compile(r"[^\s.,;:!?«»\"()\[\]]+")
+
+
+class GarbledAnswer(ValueError):
+    """The model's answer has a broken word; .words lists them."""
+
+    def __init__(self, words: list[str]):
+        super().__init__("garbled word in the model's answer: " + ", ".join(words))
+        self.words = words
+
+
+def garbled_words(text: str, source: str = "") -> list[str]:
+    """Words that mix Cyrillic/Latin letters with an unrelated script and are not in the source."""
+    src = (source or "").lower()
+    out = []
+    for w in _WORD.findall(text or ""):
+        if _MIXED_WORD.search(w) and w.lower() not in src and w not in out:
+            out.append(w)
+    return out
+
+
+def has_garbled_word(text: str, source: str = "") -> bool:
+    return bool(garbled_words(text, source))
+
+
+def repair_garbled(text: str, source: str) -> str:
+    """Last resort after the model was asked again: put back the closest word from the chat
+    ("Проדужити" -> "Продовжити"), or just drop the stray letters if nothing is close."""
+    import difflib
+
+    vocab = sorted({w.lower() for w in _WORD.findall(source or "")})
+    for w in garbled_words(text, source):
+        plain = _FOREIGN_CHARS.sub("", w)
+        match = difflib.get_close_matches(w.lower(), vocab, n=1, cutoff=0.6)
+        fixed = match[0] if match else plain
+        if w[:1].isupper():
+            fixed = fixed[:1].upper() + fixed[1:]
+        text = text.replace(w, fixed)
+    return text
+
+
+def parse_json_tasks(text: str, source: str = "", repair: bool = False) -> list[dict]:
+    """Tolerant parser: accepts {"tasks": [...]}, a bare list, or JSON inside ``` fences.
+    A garbled word raises GarbledAnswer, so the model is asked again; with repair=True
+    the word is mended from the chat text instead."""
     s = (text or "").strip()
     s = re.sub(r"^```(?:json)?\s*|\s*```$", "", s)
     start = min((i for i in (s.find("{"), s.find("[")) if i >= 0), default=-1)
@@ -63,7 +115,19 @@ def parse_json_tasks(text: str) -> list[dict]:
         data = data.get("tasks", [])
     if not isinstance(data, list):
         raise ValueError("tasks JSON is not a list")
-    return [t for t in data if isinstance(t, dict)]
+    tasks = [t for t in data if isinstance(t, dict)]
+    bad: list[str] = []
+    for t in tasks:
+        for k in ("task", "owner", "deadline_text"):
+            v = t.get(k)
+            if isinstance(v, str) and has_garbled_word(v, source):
+                if repair:
+                    t[k] = repair_garbled(v, source)
+                else:
+                    bad += garbled_words(v, source)
+    if bad:
+        raise GarbledAnswer(bad)
+    return tasks
 
 
 def _clean(v) -> str:

@@ -90,7 +90,7 @@ Close Terminal and open it again. Check: `uv --version`.
 
 ### 2. Get the code and create your `.env`
 ```bash
-git clone <this-repo-url> telegram-mcp     # or unzip the archive and cd into it
+git clone https://github.com/adolynska/telegram-mcp.git
 cd telegram-mcp
 cp .env.example .env
 uv sync                                    # installs dependencies into .venv
@@ -298,7 +298,7 @@ This is **at-least-once fetching plus idempotent storage**, which gives effectiv
 
 **Rule-based noise filter before the LLM.** Service messages, stickers, GIFs, media without a caption, emoji-only and short acknowledgements in EN/UK/RU ("ok", "дякую", "+") are stored but never sent to the LLM. It is deterministic, free and testable. The LLM prompt additionally tells the model to ignore small talk. Noise counts are kept, so nothing disappears silently.
 
-**Structured, short prompt.** Fixed sections (TL;DR, Decisions, Action items with owner and deadline, Open questions, Links), about 150 words, the chat's own language, `temperature=0.2`, "never invent owners or dates" (an owner only when someone took the task or was named). Tasks come from a second call that must return JSON, which code checks and normalises; if the JSON is broken twice, the day stays pending and is retried. The transcript is wrapped in `<transcript>` tags and declared as data, which limits prompt injection from chat content. Very busy days are summarised in chunks and merged (map-reduce).
+**Structured, short prompt.** Fixed sections (TL;DR, Decisions, Action items with owner and deadline, Open questions, Links), about 150 words, the chat's own language, `temperature=0.2`, "never invent owners or dates" (an owner only when someone took the task or was named). Tasks come from a second call that must return JSON, which code checks and normalises; if the JSON is broken twice, the day stays pending and is retried. Owners are written in their basic form ("Олено, зроби" gives "Олена"). Models sometimes drop a letter of another script into a word (a Hebrew letter inside a Ukrainian word was seen in testing); such an answer is asked again with the broken word named, and if it comes back broken again the word is put back from the chat text, so the day still completes. The transcript is wrapped in `<transcript>` tags and declared as data, which limits prompt injection from chat content. Very busy days are summarised in chunks and merged (map-reduce).
 
 **SQLite as the source of truth, Markdown as the readable view.** SQLite gives transactions, a primary key and easy queries with no server to run. Markdown files (one per chat per day, with front matter) are human-readable and work in Obsidian; they are regenerated from the DB and written atomically. Notion was considered: it would add a second secret, rate limits and no transactions; it can be added later as another export target next to `export.py`.
 
@@ -361,7 +361,7 @@ This is **at-least-once fetching plus idempotent storage**, which gives effectiv
 uv sync --extra dev
 uv run pytest -q
 ```
-91 tests, no network needed (Telegram, the LLM and Google Sheets are replaced by fakes with fault injection):
+97 tests, no network needed (Telegram, the LLM and Google Sheets are replaced by fakes with fault injection):
 - first run and re-run: no duplicates, no repeated LLM calls;
 - only new messages are processed; only affected chat-days are re-summarised;
 - crash after a partial batch: the cursor covers only committed batches, the re-run fills the gap exactly;
@@ -370,6 +370,7 @@ uv run pytest -q
 - primary key blocks duplicates even if the lock were bypassed;
 - LLM failure keeps the day pending and it is retried; no LLM configured keeps days pending;
 - a model that hangs is cut off and retried; Ctrl+C mid-summary logs the run as cancelled and the next sync finishes the day;
+- a garbled word in the model's answer (a letter of another script inside a Cyrillic word) makes the program ask again; if it stays garbled, the word is mended from the chat text;
 - noise-only updates do not call the LLM; noise never reaches the LLM;
 - bounded backfill; edits inside the lookback window update the summary;
 - secrets masked before the LLM; untracked chats never synced; Markdown export; run log;
