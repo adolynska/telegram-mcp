@@ -164,7 +164,8 @@ async def _verify(a):
         first = a.store.conn.execute(
             "SELECT MIN(date_utc) FROM messages WHERE chat_id=?", (chat["chat_id"],)
         ).fetchone()[0]
-        since = datetime.fromisoformat(first)
+        # Telegram's offset_date is exclusive, so step back one second to include the first stored message.
+        since = datetime.fromisoformat(first) - timedelta(seconds=1)
         remote = await a.source.ids_since(chat["chat_id"], since)
         remote = {i for i in remote if i <= chat["last_message_id"]}  # up to the cursor
         missing = remote - stored

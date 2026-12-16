@@ -14,7 +14,7 @@ run() { uv run tgbrain "$@" 2>&1 | grep -v "UV_NATIVE_TLS" | tee -a "$LOG"; }
 step "0. Before: database and sheet row counts"
 run status
 run sheet-check
-step "1. First sync: new messages, summaries, tasks, rows added to the sheet"
+step "1. Sync: fetches only messages newer than the cursor (+0 here if nothing was written since the last run)"
 run sync
 step "2. Re-run immediately: expect +0 new everywhere, no LLM calls, google_sheet: nothing changed"
 run sync
