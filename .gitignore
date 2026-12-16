@@ -1,0 +1,16 @@
+# secrets & personal data: never commit
+.env
+data/
+*.session
+*.session-journal
+*service-account*.json
+*.iam.gserviceaccount.com.json
+exports/
+logs/
+# python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+dist/
+*.egg-info/
