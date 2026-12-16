@@ -1,5 +1,7 @@
 # Telegram MCP connector for a "second brain"
 
+**Demo video:** [end-to-end run and re-run without duplicates](https://drive.google.com/file/d/1kt4LZWzLxYpvvF462KHGZaLqrDghQLNq/view). The output of the same script is in [`demo.log`](demo.log).
+
 An MCP server that connects to your Telegram account (groups + DMs), lets an AI client browse chats and send messages, and keeps an **incremental, duplicate-free sync** of the chats you choose. For every chat and every day it produces a **short structured LLM summary** (TL;DR, decisions, open questions) and a **task list** (owner, deadline, status, what to clarify), and writes them to a **Google Sheet** that people can read and edit, with the same data in SQLite, CSV and Markdown.
 
 - **MCP tools:** `list_chats`, `read_messages`, `send_message`, `track_chat`, `tracked_chats`, `sync_now`, `sync_status`, `get_summaries`, `get_tasks`
@@ -231,7 +233,7 @@ Any MCP client that can start a stdio server works the same way (command `uv`, a
 ```bash
 ./scripts/demo.sh
 ```
-It runs these steps and saves the output to `demo.log`:
+It runs these steps and saves the output to [`demo.log`](demo.log). A recording of it is [here](https://drive.google.com/file/d/1kt4LZWzLxYpvvF462KHGZaLqrDghQLNq/view).
 
 - **Step 0:** `status` and `sheet-check` before.
 - **Step 1:** first `sync`: new messages, summaries and tasks written, rows added to the sheet.
